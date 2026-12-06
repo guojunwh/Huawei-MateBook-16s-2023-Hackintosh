@@ -1,0 +1,19 @@
+# macOS metadata & AppleDouble files
+.DS_Store
+._*
+**/.DS_Store
+**/._*
+
+# Build & Python temporary artifacts
+__pycache__/
+*.py[cod]
+obj/
+build/
+*.o
+*.dSYM/
+
+# Editor & IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
