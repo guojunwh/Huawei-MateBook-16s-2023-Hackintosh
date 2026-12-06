@@ -63,6 +63,25 @@
 sudo pmset -a hibernatemode 0 standby 0 autopoweroff 0 powernap 0 tcpkeepalive 0 proximitywake 0 ttyskeepawake 0
 ```
 
+### 4. 顶排快捷键与 `F9` Wi-Fi / `F7` 麦克风配置（`Fn` 灯切换双模式）
+建议在系统设置中开启 **“将 F1、F2 等键用作标准功能键”**（或终端运行 `defaults write -g com.apple.keyboard.fnState -bool true`）：
+- **`Fn` 灯亮**：整排直接作为标准 `F1–F12` 功能键使用。
+- **`Fn` 灯灭**：作为华为物理图标热键使用，已通过 [`Patches/ACPI/SSDT-FNKEYS.dsl`](Patches/ACPI/SSDT-FNKEYS.dsl) 与 `VoodooPS2Keyboard` `Macro Inversion` 完成映射：
+
+| 按键 | 键盘物理图标 | macOS 实际功能（`Fn` 灯灭） |
+| :--- | :--- | :--- |
+| **F1 / F2** | 亮度- / 亮度+ | 降低 / 提高屏幕亮度（`BrightnessKeys`） |
+| **F3** | 键盘背光 | EC 硬件控制键盘背光 |
+| **F4 / F5 / F6** | 静音 / 音量- / 音量+ | 静音（`_Q0D` -> `0x0420`）/ 减小音量 / 增大音量 |
+| **F7** | 麦克风 | `F17`（`_Q10` -> `0x0368`，预留给麦克风静音 / 快捷指令） |
+| **F8** | `|□|` 投影/切桌面 | **调度中心 Mission Control**（拦截 `Left Win + P` 宏 -> `0xe00a`） |
+| **F9** | Wi-Fi | `F16`（`_Q12` -> `0x0367`，按下文在 **快捷指令** 绑定开关 Wi-Fi） |
+| **F10** | `|M|` | **启动台 Launchpad**（`_Q13` -> `0x0409`） |
+| **F11** | `PrtSc` | `F13`（`0xe037` -> ADB `0x69`） |
+| **F12** | `Ins` | 已屏蔽误触发弹出光驱（`e052=0`） |
+
+**10 秒给 `F9` 绑定 Wi-Fi 开关**：打开 macOS **「快捷指令 (Shortcuts)」** -> 新建快捷指令 -> 搜索添加 **「设定无线局域网」** -> 把「打开」改为 **「切换 (Toggle)」** -> 点击右上角 **`ⓘ` 详情** -> **添加键盘快捷键** -> 在 **`Fn` 灯熄灭** 状态下按下 **`F9`**（系统识别为 `F16`）即可一键开关 Wi-Fi。
+
 ---
 
 ## 核心技术难点与修复思路
@@ -86,6 +105,10 @@ sudo pmset -a hibernatemode 0 standby 0 autopoweroff 0 powernap 0 tcpkeepalive 0
 ### 3. Raptor Lake-P 平台 S0ix 现代待机（`DC9`）与唤醒
 - 基于 `brandonedley/WhateverXe`（`bmac/086-s0ix` @ `0995f79f`）编译 [`WhateverXe.kext`](Patches/WhateverXe/README.md)（`0.8.6`），启用 `-wex-s0-csb-resync -wex-d13-dc9-pwroff`，解决唤醒时 `EL-null` CSB 卡死/Panic，并让 Display 13 电源域在睡眠时正确降至 `PWR_WELL_CTL1/2 = 0x0/0x0`、`DC_STATE_EN = 0x8 (DC9)`。
 - 搭配 `SSDT-DEEPIDLE.aml` + `S0ixStandby.kext v0.6.19` + `DeepIdleInputWake.kext v1.1.1` 及 `-s0ixpwrbtnwake -s0ixecwake` 等参数，实现 ~2.05 秒快速唤醒，合盖、空格键与电源键均可用。
+
+### 4. 顶排快捷键（`F4–F12`）与双模切换适配
+- 华为固件在热键模式下 `F5` / `F6` 原生可用，但 `F4`（`_Q0D`）、`F7`（`_Q10`）、`F9`（`_Q12`）、`F10`（`_Q13`）只发送私有 WMI EC 查询，而 `F8` 发送 `Left Win + P` PS/2 宏组合键。
+- 通过 [`Patches/ACPI/SSDT-FNKEYS.dsl`](Patches/ACPI/SSDT-FNKEYS.dsl) 在 `Darwin` 下将上述 EC 事件转发至 `\_SB.PC00.LPCB.PS2K`，配合 `VoodooPS2Keyboard` `Macro Inversion` 拦截 `F8` 为调度中心并禁用 `F12` (`e052=0`) 弹出动作，同时配合系统 `fnState = true` 实现 `Fn` 灯亮/灭双模式无缝切换。
 
 ---
 

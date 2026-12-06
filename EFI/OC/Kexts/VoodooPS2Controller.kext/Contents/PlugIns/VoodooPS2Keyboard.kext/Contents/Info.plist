@@ -290,6 +290,7 @@
 						<string>;Items must be strings in the form of scanfrom=scanto (in hex)</string>
 						<string>e027=0;disable discrete fnkeys toggle</string>
 						<string>e028=0;disable discrete trackpad toggle</string>
+						<string>e052=0;disable Insert-&gt;Eject mapping on F12</string>
 					</array>
 					<key>HIDF12EjectDelay</key>
 					<integer>250</integer>
@@ -311,6 +312,21 @@
 					<false/>
 					<key>alt_handler_id</key>
 					<integer>3</integer>
+					<key>MaximumMacroTime</key>
+					<integer>35000000</integer>
+					<key>Macro Inversion</key>
+					<array>
+						<string>;Intercept Huawei F8 (Left Win + P) macro and map to Mission Control (e0 0a -&gt; ADB 0xa0)</string>
+						<data>
+						//8CCgAAAAACWwEZ
+						</data>
+						<data>
+						//8CigAAAAAC2wGZ
+						</data>
+						<data>
+						//8CigAAAAABmQLb
+						</data>
+					</array>
 				</dict>
 				<key>HPQOEM</key>
 				<dict>

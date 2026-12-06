@@ -63,6 +63,25 @@ Booting with `-allow3d` enables the companion Metal driver stack. Install the ma
 sudo pmset -a hibernatemode 0 standby 0 autopoweroff 0 powernap 0 tcpkeepalive 0 proximitywake 0 ttyskeepawake 0
 ```
 
+### 4. Top-Row Hotkeys & Wi-Fi / Mic Mute Shortcuts (`Fn` LED OFF vs ON)
+Enable **Use F1, F2, etc. keys as standard function keys** (or run `defaults write -g com.apple.keyboard.fnState -bool true`):
+- **`Fn` LED ON**: Hardware sends standard `F1–F12` function keys.
+- **`Fn` LED OFF**: Hardware triggers Huawei hotkey icons mapped via [`Patches/ACPI/SSDT-FNKEYS.dsl`](Patches/ACPI/SSDT-FNKEYS.dsl) and `VoodooPS2Keyboard` `Macro Inversion`:
+
+| Key | Physical Icon | macOS Action (`Fn` LED OFF) |
+| :--- | :--- | :--- |
+| **F1 / F2** | Brightness - / + | Screen Brightness - / + (`BrightnessKeys`) |
+| **F3** | Keyboard Backlight | Hardware EC Keyboard Backlight |
+| **F4 / F5 / F6** | Mute / Vol- / Vol+ | Mute (`_Q0D` -> `0x0420`) / Vol- / Vol+ |
+| **F7** | Mic Mute | `F17` (`_Q10` -> `0x0368`, reserved for Mic Mute / Shortcuts) |
+| **F8** | Project / Desktop | **Mission Control** (`Left Win + P` macro -> `0xe00a` / ADB `0xa0`) |
+| **F9** | Wi-Fi | `F16` (`_Q12` -> `0x0367`, bind in **Shortcuts.app** below) |
+| **F10** | `|M|` | **Launchpad** (`_Q13` -> `0x0409`) |
+| **F11** | `PrtSc` | `F13` (`0xe037` -> ADB `0x69`) |
+| **F12** | `Ins` | Eject mapping disabled (`e052=0`) |
+
+**10-Second Wi-Fi Toggle Setup for `F9`**: Open **Shortcuts.app** -> New Shortcut -> add **Set Wi-Fi** -> change *Turn On* to **Toggle** -> click Info (`ⓘ`) -> **Add Keyboard Shortcut** -> make sure **`Fn` LED is OFF** and press **`F9`** (registers as `F16`).
+
 ---
 
 ## Key Technical Fixes
@@ -86,6 +105,10 @@ sudo pmset -a hibernatemode 0 standby 0 autopoweroff 0 powernap 0 tcpkeepalive 0
 ### 3. S0ix Modern Standby (`DC9`) & Wake Reliability on Raptor Lake-P
 - Built [`WhateverXe.kext`](Patches/WhateverXe/README.md) (`0.8.6`) from `brandonedley/WhateverXe` (`bmac/086-s0ix` @ `0995f79f`) with `-wex-s0-csb-resync -wex-d13-dc9-pwroff`, eliminating `EL-null` CSB wake panics and allowing Display 13 power wells to reach `0x0/0x0` (`DC_STATE_EN = 0x8`).
 - Paired `SSDT-DEEPIDLE.aml` + `S0ixStandby.kext v0.6.19` + `DeepIdleInputWake.kext v1.1.1` with `-s0ixpwrbtnwake -s0ixecwake -s0ixwifipm -s0ixl12 -s0ixclkpm s0ixfn=0x198`, enabling reliable clamshell, spacebar, and power-button wake in ~2.05 seconds.
+
+### 4. MateBook Top-Row Hotkeys (`F4–F12`)
+- While `F5` / `F6` work natively in hotkey mode, Huawei firmware emits WMI-only EC events for `F4` (`_Q0D`), `F7` (`_Q10`), `F9` (`_Q12`), and `F10` (`_Q13`), and sends a `Left Win + P` PS/2 macro for `F8`.
+- [`Patches/ACPI/SSDT-FNKEYS.dsl`](Patches/ACPI/SSDT-FNKEYS.dsl) redirects `_Q0D/_Q10/_Q12/_Q13` under macOS to `\_SB.PC00.LPCB.PS2K` notifications, and `VoodooPS2Keyboard`'s `Macro Inversion` intercepts `F8` to Mission Control while `e052=0` disables accidental Eject on `F12`.
 
 ---
 
