@@ -40,7 +40,7 @@
 | **内置键盘与 Fn 热键** | 正常 | `VoodooPS2Keyboard.kext` + `BrightnessKeys.kext` |
 | **Wi-Fi 与蓝牙** | 正常 | `ForbiddenItlwm.kext` (`0.5.4`)、`IntelBluetoothFirmware`、`IntelBTPatcher`、`BlueToolFixup` |
 | **USB 接口** | 正常 | `SSDT-USBX.aml`、`SSDT-USB-Reset.aml`、`USBToolBox.kext` + `UTBDefault.kext` |
-| **S0ix 现代待机（睡眠/唤醒）** | 部分支持（实用可用） | **显示引擎稳定进入 `DC9`（`PWR_WELL_CTL1/2 = 0x0/0x0`, `DC_STATE_EN = 0x8`），唤醒约 2.05 秒，零 `.panic`/`.gpuRestart`**；支持合盖睡眠/开盖亮屏、空格键/电源键唤醒（`S0ixStandby v0.6.19` + `DeepIdleInputWake v1.1.1`）。由于 `CNVI`（`ForbiddenItlwm`）与 WD SN740 `CLKREQ#` 占用，CPU 封装停留在 `PC2=99%` 尚未进入 `PC10/SLP_S0`。 |
+| **S0ix 现代待机（睡眠/唤醒）** | 正常 | **完整进入 `PC10=99%` 与 `S0i3.0 ~98%`（`50.16s / 51.24s SLP_S0`），显示引擎 `DC9`（`PWR_WELL_CTL1/2 = 0x0/0x0`），唤醒约 2 秒，零 `.panic`/`.gpuRestart`**；支持合盖、空格键与电源键唤醒（Ice Lake `0x706E5` CPUID + `S0ixStandby v0.6.19` + `DeepIdleInputWake v1.1.1`）。 |
 | **内置 DMIC 麦克风** | 不可用 | 物理上为 Intel SST `8086:ae20`（走 cAVS DSP，不走传统 HDA），目前缺少 Raptor Lake + Tahoe 开源驱动。建议使用 USB / 蓝牙 / 3.5mm 耳机麦；可关注 [`itsyvintsyspider/OhMyDSP`](https://github.com/itsyvintsyspider/OhMyDSP)。 |
 | **指纹识别** | 不可用 | macOS 无第三方 PC 指纹传感器驱动支持。 |
 
@@ -70,14 +70,14 @@ sudo pmset -a hibernatemode 0 standby 0 autopoweroff 0 powernap 0 tcpkeepalive 0
 
 | 按键 | 键盘物理图标 | macOS 实际功能（`Fn` 灯灭） |
 | :--- | :--- | :--- |
-| **F1 / F2** | 亮度- / 亮度+ | 降低 / 提高屏幕亮度（`BrightnessKeys`） |
+| **F1 / F2** | 亮度- / 亮度+ | 降低 / 提高屏幕亮度（`SSDT-FNKEYS` `_Q0A`/`_Q0B` -> `0x0405`/`0x0406`） |
 | **F3** | 键盘背光 | EC 硬件控制键盘背光 |
 | **F4 / F5 / F6** | 静音 / 音量- / 音量+ | 静音（`_Q0D` -> `0x0420`）/ 减小音量 / 增大音量 |
 | **F7** | 麦克风 | `F17`（`_Q10` -> `0x0368`，预留给麦克风静音 / 快捷指令） |
-| **F8** | `|□|` 投影/切桌面 | **调度中心 Mission Control**（拦截 `Left Win + P` 宏 -> `0xe00a`） |
+| **F8** | `|□|` 投影/切桌面 | **`F18`**（拦截 `Left Win + P` 宏 -> `0x0169`，可在系统快捷键绑定调度中心） |
 | **F9** | Wi-Fi | `F16`（`_Q12` -> `0x0367`，按下文在 **快捷指令** 绑定开关 Wi-Fi） |
-| **F10** | `|M|` | **启动台 Launchpad**（`_Q13` -> `0x0409`） |
-| **F11** | `PrtSc` | `F13`（`0xe037` -> ADB `0x69`） |
+| **F10** | `|M|` | `F19`（`_Q13` -> `0x036A`，可在系统快捷键/快捷指令绑定启动台） |
+| **F11** | `PrtSc` | `F13`（`0xe037` -> ADB `0x69`，可绑定截屏） |
 | **F12** | `Ins` | 已屏蔽误触发弹出光驱（`e052=0`） |
 
 **10 秒给 `F9` 绑定 Wi-Fi 开关**：打开 macOS **「快捷指令 (Shortcuts)」** -> 新建快捷指令 -> 搜索添加 **「设定无线局域网」** -> 把「打开」改为 **「切换 (Toggle)」** -> 点击右上角 **`ⓘ` 详情** -> **添加键盘快捷键** -> 在 **`Fn` 灯熄灭** 状态下按下 **`F9`**（系统识别为 `F16`）即可一键开关 Wi-Fi。
@@ -100,15 +100,16 @@ sudo pmset -a hibernatemode 0 standby 0 autopoweroff 0 powernap 0 tcpkeepalive 0
 - **方案**：
   - 编译并打包了补丁版 [`VoodooHDA_BL.kext`](Patches/VoodooHDA_BL/README.md)（补丁见 [`voodoohda-afg-reset-and-shutdown.patch`](Patches/VoodooHDA_BL/voodoohda-afg-reset-and-shutdown.patch)）：在 `powerup()` 发送两次 AFG Reset（`0x7FF00`）并对 SN6140 强制静音闲置 DAC `0x10`；新增幂等 `shutdownCodecs()` 挂载于 `systemWillShutdown()` 与 `stop()`，静音全部输出节点、关闭 Pin Control/EAPD、复位 AFG 并切入 `D3`。
   - `Info.plist` 内 `NodesToPatch` 禁用 DAC `16` 与蜂鸣器 `NID 18`，将工作正常的扬声器路径 `NID 22` 映射为单个干净的 `Apple扬声器端口`（`Control=192`），屏蔽无声的 `NID 23`。
-  - `boot-args` 中加入 `-s0ixnohpetfix`。
+  - 在完成 `NID 18` 禁用与 D3 关断补丁后，**无需 `-s0ixnohpetfix`**，可安全启用 `S0ixStandby` 默认的 HPET 比较器清理以解锁最深层 `S0i3.0`。
 
-### 3. Raptor Lake-P 平台 S0ix 现代待机（`DC9`）与唤醒
-- 基于 `brandonedley/WhateverXe`（`bmac/086-s0ix` @ `0995f79f`）编译 [`WhateverXe.kext`](Patches/WhateverXe/README.md)（`0.8.6`），启用 `-wex-s0-csb-resync -wex-d13-dc9-pwroff`，解决唤醒时 `EL-null` CSB 卡死/Panic，并让 Display 13 电源域在睡眠时正确降至 `PWR_WELL_CTL1/2 = 0x0/0x0`、`DC_STATE_EN = 0x8 (DC9)`。
-- 搭配 `SSDT-DEEPIDLE.aml` + `S0ixStandby.kext v0.6.19` + `DeepIdleInputWake.kext v1.1.1` 及 `-s0ixpwrbtnwake -s0ixecwake` 等参数，实现 ~2.05 秒快速唤醒，合盖、空格键与电源键均可用。
+### 3. Raptor Lake-P 平台 S0ix 现代待机（`PC10=99%`、`S0i3.0 ~98%`、`DC9`）
+- **Ice Lake CPUID 仿冒（`0x706E5`）**：将 `Cpuid1Data` 从 Comet Lake（`0xA0655`，会导致 XCPM 卡在 `CC6=99% / PC2=99%`）切换为 Ice Lake（`E5060700 00000000 00000000 00000000`）后，直接解锁 **`CC7=99%`** 与 **`PC10=99%`**。
+- **显示引擎 `DC9` 与消除唤醒卡死**：基于 `brandonedley/WhateverXe`（`bmac/086-s0ix` @ `0995f79f`）编译 [`WhateverXe.kext`](Patches/WhateverXe/README.md)（`0.8.6`），启用 `-wex-s0-csb-resync -wex-d13-dc9-pwroff`，睡眠时 Display 13 电源域降至 `0x0/0x0`（`DC_STATE_EN = 0x8`）。
+- **完整 `S0i3.0` 深度休眠**：搭配 `SSDT-DEEPIDLE.aml` + `S0ixStandby.kext v0.6.19`（默认开启 HPET 比较器清理）+ `DeepIdleInputWake.kext v1.1.1`（`-s0ixpwrbtnwake -s0ixecwake -s0ixwifipm -s0ixl12 -s0ixclkpm`），实测 **`S0i2.0 1.060s` + `S0i3.0 50.160s`（`51.24s SLP_S0`）**，合盖、空格键与电源键约 2 秒快速唤醒。
 
-### 4. 顶排快捷键（`F4–F12`）与双模切换适配
-- 华为固件在热键模式下 `F5` / `F6` 原生可用，但 `F4`（`_Q0D`）、`F7`（`_Q10`）、`F9`（`_Q12`）、`F10`（`_Q13`）只发送私有 WMI EC 查询，而 `F8` 发送 `Left Win + P` PS/2 宏组合键。
-- 通过 [`Patches/ACPI/SSDT-FNKEYS.dsl`](Patches/ACPI/SSDT-FNKEYS.dsl) 在 `Darwin` 下将上述 EC 事件转发至 `\_SB.PC00.LPCB.PS2K`，配合 `VoodooPS2Keyboard` `Macro Inversion` 拦截 `F8` 为调度中心并禁用 `F12` (`e052=0`) 弹出动作，同时配合系统 `fnState = true` 实现 `Fn` 灯亮/灭双模式无缝切换。
+### 4. 顶排快捷键（`F1–F12`）与双模切换适配
+- 华为固件在热键模式下 `F5` / `F6` 原生可用，但 `F1`（`_Q0A`）、`F2`（`_Q0B`）、`F4`（`_Q0D`）、`F7`（`_Q10`）、`F9`（`_Q12`）、`F10`（`_Q13`）只发送私有 WMI EC 查询，而 `F8` 发送 `Left Win + P` PS/2 宏组合键。
+- 通过 [`Patches/ACPI/SSDT-FNKEYS.dsl`](Patches/ACPI/SSDT-FNKEYS.dsl) 在 `Darwin` 下将上述 EC 事件转发至 `\_SB.PC00.LPCB.PS2K`（`0x0405/0x0406` 亮度、`0x0420` 静音、`F17/F16/F19`），配合 `VoodooPS2Keyboard` `Macro Inversion` 将 `F8` 转为可在 Tahoe 绑定调度中心的 `F18` 并禁用 `F12` (`e052=0`) 弹出动作，同时配合系统 `fnState = true` 实现 `Fn` 灯亮/灭双模式切换。
 
 ---
 

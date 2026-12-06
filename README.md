@@ -40,7 +40,7 @@ OpenCore EFI, custom ACPI patches, S0ix Modern Standby configuration, and warm-r
 | **Keyboard & Hotkeys** | Working | `VoodooPS2Keyboard.kext` + `BrightnessKeys.kext` |
 | **Wi-Fi & Bluetooth** | Working | `ForbiddenItlwm.kext` (`0.5.4`), `IntelBluetoothFirmware`, `IntelBTPatcher`, `BlueToolFixup` |
 | **USB Ports** | Working | `SSDT-USBX.aml`, `SSDT-USB-Reset.aml`, `USBToolBox.kext` + `UTBDefault.kext` |
-| **Modern Standby (S0ix Sleep/Wake)** | Partial | **Display DC9 (`PWR_WELL_CTL1/2 = 0x0/0x0`, `DC_STATE_EN = 0x8`), ~2.05s wake, 0 panics/GPU restarts**, clamshell/power-button/keyboard wake (`S0ixStandby v0.6.19` + `DeepIdleInputWake v1.1.1`). Package stays at `PC2=99%` due to `CNVI` (`ForbiddenItlwm`) and WD SN740 `CLKREQ#`. |
+| **Modern Standby (S0ix Sleep/Wake)** | Working | **Full `PC10=99%` & `S0i3.0 ~98%` (`50.16s / 51.24s SLP_S0`), Display `DC9` (`PWR_WELL_CTL1/2 = 0x0/0x0`), ~2s wake, 0 panics/GPU restarts**, clamshell/power-button/keyboard wake (`Ice Lake 0x706E5` CPUID + `S0ixStandby v0.6.19` + `DeepIdleInputWake v1.1.1`). |
 | **Built-in DMIC Microphone** | Not Working | Intel SST `8086:ae20` is wired to cAVS DSP (not HDA). Use USB/Bluetooth/3.5mm headset mic. Keep an eye on [`itsyvintsyspider/OhMyDSP`](https://github.com/itsyvintsyspider/OhMyDSP). |
 | **Fingerprint Reader** | Not Working | Unsupported in macOS (standard Hackintosh limitation). |
 
@@ -70,14 +70,14 @@ Enable **Use F1, F2, etc. keys as standard function keys** (or run `defaults wri
 
 | Key | Physical Icon | macOS Action (`Fn` LED OFF) |
 | :--- | :--- | :--- |
-| **F1 / F2** | Brightness - / + | Screen Brightness - / + (`BrightnessKeys`) |
+| **F1 / F2** | Brightness - / + | Screen Brightness - / + (`_Q0A`/`_Q0B` -> `0x0405`/`0x0406` via `SSDT-FNKEYS`) |
 | **F3** | Keyboard Backlight | Hardware EC Keyboard Backlight |
 | **F4 / F5 / F6** | Mute / Vol- / Vol+ | Mute (`_Q0D` -> `0x0420`) / Vol- / Vol+ |
 | **F7** | Mic Mute | `F17` (`_Q10` -> `0x0368`, reserved for Mic Mute / Shortcuts) |
-| **F8** | Project / Desktop | **Mission Control** (`Left Win + P` macro -> `0xe00a` / ADB `0xa0`) |
+| **F8** | Project / Desktop | `F18` (`Left Win + P` macro -> `0x0169`, bindable to **Mission Control**) |
 | **F9** | Wi-Fi | `F16` (`_Q12` -> `0x0367`, bind in **Shortcuts.app** below) |
-| **F10** | `|M|` | **Launchpad** (`_Q13` -> `0x0409`) |
-| **F11** | `PrtSc` | `F13` (`0xe037` -> ADB `0x69`) |
+| **F10** | `|M|` | `F19` (`_Q13` -> `0x036A`, bindable to Launchpad / Shortcuts) |
+| **F11** | `PrtSc` | `F13` (`0xe037` -> ADB `0x69`, bindable to Screenshot) |
 | **F12** | `Ins` | Eject mapping disabled (`e052=0`) |
 
 **10-Second Wi-Fi Toggle Setup for `F9`**: Open **Shortcuts.app** -> New Shortcut -> add **Set Wi-Fi** -> change *Turn On* to **Toggle** -> click Info (`ⓘ`) -> **Add Keyboard Shortcut** -> make sure **`Fn` LED is OFF** and press **`F9`** (registers as `F16`).
@@ -100,15 +100,16 @@ Enable **Use F1, F2, etc. keys as standard function keys** (or run `defaults wri
 - **Solution**:
   - Custom-patched [`VoodooHDA_BL.kext`](Patches/VoodooHDA_BL/README.md) ([`voodoohda-afg-reset-and-shutdown.patch`](Patches/VoodooHDA_BL/voodoohda-afg-reset-and-shutdown.patch)) adds AFG Reset on `powerup()`, explicit `0x10` DAC mute for `0x14f11f87`, and full `shutdownCodecs()` teardown in `systemWillShutdown()` / `stop()`.
   - `NodesToPatch` in `VoodooHDA_BL.kext/Contents/Info.plist` disables unused DAC `16` and beep `NID 18`, exposes `NID 22` as `Internal Speaker` (`Control=192`), and hides silent `NID 23`.
-  - `boot-args` includes `-s0ixnohpetfix`.
+  - With `NID 18` disabled and the codec teardown patch in place, `S0ixStandby`'s default HPET comparator fix runs **silently** without `-s0ixnohpetfix`, unlocking full `SLP_S0` / `S0i3.0`.
 
-### 3. S0ix Modern Standby (`DC9`) & Wake Reliability on Raptor Lake-P
-- Built [`WhateverXe.kext`](Patches/WhateverXe/README.md) (`0.8.6`) from `brandonedley/WhateverXe` (`bmac/086-s0ix` @ `0995f79f`) with `-wex-s0-csb-resync -wex-d13-dc9-pwroff`, eliminating `EL-null` CSB wake panics and allowing Display 13 power wells to reach `0x0/0x0` (`DC_STATE_EN = 0x8`).
-- Paired `SSDT-DEEPIDLE.aml` + `S0ixStandby.kext v0.6.19` + `DeepIdleInputWake.kext v1.1.1` with `-s0ixpwrbtnwake -s0ixecwake -s0ixwifipm -s0ixl12 -s0ixclkpm s0ixfn=0x198`, enabling reliable clamshell, spacebar, and power-button wake in ~2.05 seconds.
+### 3. S0ix Modern Standby (`PC10=99%`, `S0i3.0 ~98%`, `DC9`) on Raptor Lake-P
+- **Ice Lake CPUID Spoof (`0x706E5`)**: Switching `Cpuid1Data` from Comet Lake (`0xA0655`, which capped XCPM at `CC6=99%` / `PC2=99%`) to Ice Lake (`E5060700 00000000 00000000 00000000`) immediately unlocked **`CC7=99%`** and **`PC10=99%`**.
+- **Display `DC9` + No CSB Hang**: Built [`WhateverXe.kext`](Patches/WhateverXe/README.md) (`0.8.6`) from `brandonedley/WhateverXe` (`bmac/086-s0ix` @ `0995f79f`) with `-wex-s0-csb-resync -wex-d13-dc9-pwroff`, dropping Display 13 power wells to `0x0/0x0` (`DC_STATE_EN = 0x8`).
+- **Full `S0i3.0` Deep Sleep**: Paired `SSDT-DEEPIDLE.aml` + `S0ixStandby.kext v0.6.19` (with default HPET comparator clearing active) + `DeepIdleInputWake.kext v1.1.1` (`-s0ixpwrbtnwake -s0ixecwake -s0ixwifipm -s0ixl12 -s0ixclkpm`), achieving **`S0i2.0 1.060s` + `S0i3.0 50.160s` (`51.24s SLP_S0`)** and ~2s reliable clamshell/key/power-button wake.
 
-### 4. MateBook Top-Row Hotkeys (`F4–F12`)
-- While `F5` / `F6` work natively in hotkey mode, Huawei firmware emits WMI-only EC events for `F4` (`_Q0D`), `F7` (`_Q10`), `F9` (`_Q12`), and `F10` (`_Q13`), and sends a `Left Win + P` PS/2 macro for `F8`.
-- [`Patches/ACPI/SSDT-FNKEYS.dsl`](Patches/ACPI/SSDT-FNKEYS.dsl) redirects `_Q0D/_Q10/_Q12/_Q13` under macOS to `\_SB.PC00.LPCB.PS2K` notifications, and `VoodooPS2Keyboard`'s `Macro Inversion` intercepts `F8` to Mission Control while `e052=0` disables accidental Eject on `F12`.
+### 4. MateBook Top-Row Hotkeys (`F1–F12`)
+- While `F5` / `F6` work natively in hotkey mode, Huawei firmware emits WMI-only EC events for `F1` (`_Q0A`), `F2` (`_Q0B`), `F4` (`_Q0D`), `F7` (`_Q10`), `F9` (`_Q12`), and `F10` (`_Q13`), and sends a `Left Win + P` PS/2 macro for `F8`.
+- [`Patches/ACPI/SSDT-FNKEYS.dsl`](Patches/ACPI/SSDT-FNKEYS.dsl) redirects `_Q0A/_Q0B/_Q0D/_Q10/_Q12/_Q13` under macOS to `\_SB.PC00.LPCB.PS2K` notifications (`0x0405/0x0406` Brightness, `0x0420` Mute, `F17/F16/F19`), while `VoodooPS2Keyboard`'s `Macro Inversion` maps `F8` to `F18` (bindable to Mission Control in Tahoe) and `e052=0` disables accidental Eject on `F12`.
 
 ---
 

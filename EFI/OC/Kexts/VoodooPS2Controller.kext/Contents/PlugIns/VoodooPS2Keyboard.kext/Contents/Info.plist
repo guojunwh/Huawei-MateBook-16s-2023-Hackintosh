@@ -316,15 +316,15 @@
 					<integer>35000000</integer>
 					<key>Macro Inversion</key>
 					<array>
-						<string>;Intercept Huawei F8 (Left Win + P) macro and map to Mission Control (e0 0a -&gt; ADB 0xa0)</string>
+						<string>;Intercept Huawei F8 (Left Win + P) macro and map to F18 (0x69 -&gt; ADB 0x4f, bindable to Mission Control)</string>
 						<data>
-						//8CCgAAAAACWwEZ
+						//8BaQAAAAACWwEZ
 						</data>
 						<data>
-						//8CigAAAAAC2wGZ
+						//8B6QAAAAAC2wGZ
 						</data>
 						<data>
-						//8CigAAAAABmQLb
+						//8B6QAAAAABmQLb
 						</data>
 					</array>
 				</dict>
