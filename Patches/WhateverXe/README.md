@@ -1,12 +1,14 @@
-# WhateverXe S0ix Build Notes (Raptor Lake-P `8086:a7a0`)
+# WhateverXe S0ix + HDMI Build Notes (Raptor Lake-P `8086:a7a0`)
 
-The prebuilt [`EFI/OC/Kexts/WhateverXe.kext`](../../EFI/OC/Kexts/WhateverXe.kext) (`0.8.6`) in this repository is built from **`brandonedley/WhateverXe`** branch **`bmac/086-s0ix`** at commit `0995f79f` (`S0ix CSB resync + Display 13 DC9 power-well off` fixes).
+The prebuilt [`EFI/OC/Kexts/WhateverXe.kext`](../../EFI/OC/Kexts/WhateverXe.kext) (`0.8.6`) in this repository is built from **`brandonedley/WhateverXe`** branch **`bmac/086-s0ix`** at commit `0995f79f` (`S0ix CSB resync + Display 13 DC9 power-well off` fixes), with the **Display 13 native HDMI 8-bit RGB EDID patch** from [WhateverXe #268](https://github.com/b00t0x/WhateverXe/issues/268) (`xtadg/WhateverXe@aa9ddc2`) applied on top.
 
 ## Why This Build Is Needed
 
-Upstream `b00t0x/WhateverXe` experiences two blockers during Modern Standby (`S0ix`) on Alder Lake / Raptor Lake (`8086:a7a0`):
-1. `EL-null` CSB pointer hang/panic on resume without `-wex-s0-csb-resync`.
-2. Display 13 power wells (`PWR_WELL_CTL1/2`) remaining powered on instead of entering `DC9` (`DC_STATE_EN = 0x8`), which blocks panel power-down and clean eDP relight without `-wex-d13-dc9-pwroff`.
+1. **S0ix Modern Standby (`8086:a7a0`)**:
+   - Eliminates `EL-null` CSB pointer hang/panic on resume (`-wex-s0-csb-resync`).
+   - Releases Display 13 power wells into `DC9` (`-wex-d13-dc9-pwroff`) for clean eDP relight and `PC10=99%` / `S0i3.0`.
+2. **External HDMI Monitor Corruption (`#268`)**:
+   - Sanitizes native HDMI (`TMDS`) EDID blocks on the fly to pure **8-bit RGB (`<= 340 MHz`)**, preventing garbled/purple screens when external monitors advertise `YCbCr 4:4:4 / 4:2:2` or Deep Color (`>8 bpc`) modes (can be bypassed anytime with `-wex-hdmi-raw-edid`).
 
 ## Reproducing the Build
 
@@ -14,21 +16,26 @@ Upstream `b00t0x/WhateverXe` experiences two blockers during Modern Standby (`S0
 git clone --branch bmac/086-s0ix https://github.com/brandonedley/WhateverXe.git
 git -C WhateverXe checkout 0995f79f
 
+# Apply #268 HDMI 8-bit RGB EDID sanitizer patch
+curl -fsSL https://github.com/xtadg/WhateverXe/commit/aa9ddc2.patch -o hdmi-edid.patch
+git -C WhateverXe apply --exclude=tests/fixtures/boot_argument_names.json hdmi-edid.patch
+
 git clone https://github.com/acidanthera/MacKernelSDK.git WhateverXe/MacKernelSDK
 git -C WhateverXe/MacKernelSDK checkout 05094e5e
 
 git clone --branch 1.7.2 --depth 1 https://github.com/acidanthera/Lilu.git WhateverXe/Lilu
+mkdir -p WhateverXe/Lilu.kext/Contents/Resources
+ln -sfn "$(pwd)/WhateverXe/Lilu/Lilu/Headers" WhateverXe/Lilu.kext/Contents/Resources/Headers
+ln -sfn "$(pwd)/WhateverXe/Lilu/Lilu/Library" WhateverXe/Lilu.kext/Contents/Resources/Library
 
 cd WhateverXe
 python3 tools/build.py --release
 ```
 
-Note: In `brandonedley/WhateverXe@0995f79f`, `tools/test.py` passes 224/225 unit tests; the mock `struct XE` in `tests/display13_shared_restore.py` omits `adlnOutputWiring` (which is present in `WhateverXe/kern_xe.hpp`), while `tgl_csb` and `display13_dc9_pwroff` pass and `tools/build.py --release` compiles cleanly.
-
 ## Verified Binary & Boot Arguments
 
 - Included binary: [`EFI/OC/Kexts/WhateverXe.kext/Contents/MacOS/WhateverXe`](../../EFI/OC/Kexts/WhateverXe.kext/Contents/MacOS/WhateverXe)
-- SHA256: `982a41cd98ee82a36131dec66b024ac120cd22536f2285e5b92d55ba815bf78b`
+- SHA256: `2ba72ece6c28f0963ae008ce55ed247d71938eb6bb8731206fb46052cbbb39a9`
 - Required `boot-args` flags (already configured in `EFI/OC/config.plist`):
   - `-wex-s0-csb-resync`
   - `-wex-d13-dc9-pwroff`
