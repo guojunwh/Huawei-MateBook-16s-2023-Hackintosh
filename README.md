@@ -40,7 +40,7 @@ OpenCore EFI, custom ACPI patches, S0ix Modern Standby configuration, and warm-r
 | **Keyboard & Hotkeys** | Working | `VoodooPS2Keyboard.kext` + `BrightnessKeys.kext` |
 | **Wi-Fi & Bluetooth** | Working | `ForbiddenItlwm.kext` (`0.5.4`), `IntelBluetoothFirmware`, `IntelBTPatcher`, `BlueToolFixup` |
 | **USB Ports** | Working | `SSDT-USBX.aml`, `SSDT-USB-Reset.aml`, `USBToolBox.kext` + `UTBDefault.kext` |
-| **Modern Standby (S0ix Sleep/Wake)** | Working | **Full `PC10=99%` & `S0i3.0 ~98%` (`50.16s / 51.24s SLP_S0`), Display `DC9` (`PWR_WELL_CTL1/2 = 0x0/0x0`), ~2s wake, 0 panics/GPU restarts**, clamshell/power-button/keyboard wake (`Ice Lake 0x706E5` CPUID + `S0ixStandby v0.6.19` + `DeepIdleInputWake v1.1.1`). |
+| **Modern Standby (S0ix Sleep/Wake)** | Working | **Full `PC10=99%` & `S0i3.0 ~98%` (`50.16s / 51.24s SLP_S0`), Display `DC9` (`PWR_WELL_CTL1/2 = 0x0/0x0`), ~2s wake, 0 panics/GPU restarts**, clamshell/power-button/keyboard wake (`Ice Lake 0x706E5` CPUID + `S0ixStandby v0.10.5` + `DeepIdleInputWake v1.1.1`). |
 | **Built-in DMIC Microphone** | Not Working | Intel SST `8086:ae20` is wired to cAVS DSP (not HDA). Use USB/Bluetooth/3.5mm headset mic. Keep an eye on [`itsyvintsyspider/OhMyDSP`](https://github.com/itsyvintsyspider/OhMyDSP). |
 | **Fingerprint Reader** | Not Working | Unsupported in macOS (standard Hackintosh limitation). |
 
@@ -105,7 +105,7 @@ Enable **Use F1, F2, etc. keys as standard function keys** (or run `defaults wri
 ### 3. S0ix Modern Standby (`PC10=99%`, `S0i3.0 ~98%`, `DC9`) on Raptor Lake-P
 - **Ice Lake CPUID Spoof (`0x706E5`)**: Switching `Cpuid1Data` from Comet Lake (`0xA0655`, which capped XCPM at `CC6=99%` / `PC2=99%`) to Ice Lake (`E5060700 00000000 00000000 00000000`) immediately unlocked **`CC7=99%`** and **`PC10=99%`**.
 - **Display `DC9` + No CSB Hang**: Built [`WhateverXe.kext`](Patches/WhateverXe/README.md) (`0.8.6`) from `brandonedley/WhateverXe` (`bmac/086-s0ix` @ `0995f79f`) with `-wex-s0-csb-resync -wex-d13-dc9-pwroff`, dropping Display 13 power wells to `0x0/0x0` (`DC_STATE_EN = 0x8`).
-- **Full `S0i3.0` Deep Sleep**: Paired `SSDT-DEEPIDLE.aml` + `S0ixStandby.kext v0.6.19` (with default HPET comparator clearing active) + `DeepIdleInputWake.kext v1.1.1` (`-s0ixpwrbtnwake -s0ixecwake -s0ixwifipm -s0ixl12 -s0ixclkpm`), achieving **`S0i2.0 1.060s` + `S0i3.0 50.160s` (`51.24s SLP_S0`)** and ~2s reliable clamshell/key/power-button wake.
+- **Full `S0i3.0` Deep Sleep**: Paired `SSDT-DEEPIDLE.aml` + `S0ixStandby.kext v0.10.5` (with default HPET comparator clearing active) + `DeepIdleInputWake.kext v1.1.1` (`-s0ixpwrbtnwake -s0ixecwake -s0ixwifipm -s0ixl12 -s0ixclkpm -s0ixacnortc`), achieving **`S0i2.0 1.060s` + `S0i3.0 50.160s` (`51.24s SLP_S0`)** and ~2s reliable clamshell/key/power-button wake (with `-s0ixacnortc` blocking AC RTC dark wakes and `debug=0x100` removed for daily stability).
 
 ### 4. MateBook Top-Row Hotkeys (`F1–F12`)
 - While `F5` / `F6` work natively in hotkey mode, Huawei firmware emits WMI-only EC events for `F1` (`_Q0A`), `F2` (`_Q0B`), `F4` (`_Q0D`), `F7` (`_Q10`), `F9` (`_Q12`), and `F10` (`_Q13`), and sends a `Left Win + P` PS/2 macro for `F8`.
